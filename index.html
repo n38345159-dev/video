@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Clipyard video editor</title>
-<meta name="description" content="Clipyard is a free video editor that runs in your browser. Trim, split, layer, add titles, transitions and effects, then export an MP4. Your files stay on your device.">
+<meta name="description" content="Clipyard is a free video editor that runs in your browser. Trim, split, layer, add titles, transitions and effects, then export an MP4. Edit together live with friends who have the password.">
 <meta name="theme-color" content="#26272b">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -102,6 +102,19 @@ header select{width:auto}
 #toast{position:fixed;left:50%;bottom:24px;translate:-50%;background:var(--ink);color:#222;padding:11px 18px;border-radius:10px;z-index:9;max-width:90vw;font-weight:500}
 
 #sync{font-size:13px;color:var(--dim);white-space:nowrap}
+#pv,#pt{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+.ch{position:absolute;left:0;top:0;transition:transform .08s linear;will-change:transform}
+.ch svg{position:absolute;width:24px;height:24px;left:-3px;top:-2px;fill:var(--pc);stroke:#151515;stroke-width:1.5;stroke-linejoin:round}
+.ch b{position:absolute;left:16px;top:18px;background:var(--pc);color:#151515;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.clip.theirs:not(.sel){outline:3px solid var(--pc);outline-offset:-3px}
+#live::before{content:"";width:10px;height:10px;border-radius:50%;background:#8b8c95}#live.on::before{background:#5fd38a}
+#faces{display:flex;padding-left:8px}#faces i,.prow>i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:#151515;border:2px solid var(--bg);margin-left:-8px;flex:none}.prow>i{margin:0}
+#gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;overflow:auto;background:#3d4466}
+#gate canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#gate form{position:relative;width:min(380px,100%);background:var(--panel);border-radius:14px;padding:26px;display:grid;gap:14px;box-shadow:0 10px 40px #0008}
+#gate h1{margin:0;font-size:30px;font-weight:900;display:flex;align-items:center;gap:12px}#gate h1 svg{width:42px;height:36px}
+#gate p{margin:0;color:var(--dim)}#gate label{display:grid;gap:5px;font-weight:500}#gate input{width:100%;min-height:46px;font-size:16px;background:var(--well);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+#gate button{min-height:48px;font-size:17px}#gmsg{min-height:21px;color:var(--ink)!important}
 .prow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.prow>div{flex:1;overflow:hidden}.prow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.prow small{color:var(--dim);font-size:13px}
 .prow.on b::after{content:" (open now)";color:var(--hot);font-weight:400}
 #dlg h3{font-size:16px;margin:18px 0 4px}.pick{display:grid;gap:8px}.pick button{height:auto;min-height:64px;padding:10px 14px;justify-content:flex-start;text-align:left;white-space:normal;flex-direction:column;align-items:flex-start;gap:2px}.pick button small{color:var(--dim);font-size:13px}.pick button[aria-pressed=true]{outline:3px solid var(--hot)}
@@ -109,7 +122,7 @@ header select{width:auto}
 @media(max-width:860px){body{grid-template-columns:minmax(240px,290px) minmax(0,1fr)}header #pname{width:130px}}
 @media(max-width:620px){
  body{grid-template:auto minmax(170px,34%) auto minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"top" "view" "time" "side"}
- header{padding:6px 10px;gap:4px}header h1 span,#pname,#keys,#sync,#bProj span{display:none}#bProj{padding:0 10px}#stage{margin:8px}#tl{max-height:26vh}#side{border:0}
+ header{padding:6px 10px;gap:4px}header h1 span,#pname,#keys,#sync,#faces,#live span,#bProj span{display:none}#bProj{padding:0 10px}#stage{margin:8px}#tl{max-height:26vh}#side{border:0}
  #trans .r,#trans time{min-width:96px}#tools label{display:none}#tools button span{display:none}
 }
 </style>
@@ -140,6 +153,7 @@ header select{width:auto}
  <div class="sp"></div>
  <button class="ic" id="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><svg class="i"><use href="#help"/></svg></button>
  <select id="aspect" aria-label="Video shape"><option value="16:9">16:9 wide</option><option value="9:16">9:16 tall</option><option value="1:1">1:1 square</option><option value="4:5">4:5 post</option></select>
+ <div id="faces"></div><button id="live" title="Who is here"><span>Connecting…</span></button>
  <button class="hot" id="bExport">Export</button>
 </header>
 
@@ -147,7 +161,7 @@ header select{width:auto}
  <div id="tabs" role="tablist"><button role="tab" data-t="media">Media</button><button role="tab" data-t="text">Text</button><button role="tab" data-t="sound">Sound</button><button role="tab" data-t="edit">Edit clip</button></div>
  <div class="pane" id="p-media">
   <button id="drop">Add videos, photos or sounds</button><input type="file" id="file" multiple accept="video/*,image/*,audio/*" hidden>
-  <p>Or drag files in. They stay on your device.</p>
+  <p id="where"></p>
   <div id="mine"></div>
   <h2>Backgrounds and sample scenes</h2><div class="tiles" id="scenes"></div>
   <h2>Projects</h2><button id="bNew">Open or start a project</button>
@@ -158,7 +172,7 @@ header select{width:auto}
 </section>
 
 <main id="view">
- <div id="stage"><div id="frame"><canvas id="cv" aria-label="Video preview"></canvas><div id="box" hidden><i></i></div></div></div>
+ <div id="stage"><div id="frame"><canvas id="cv" aria-label="Video preview"></canvas><div id="box" hidden><i></i></div><div id="pv"></div></div></div>
  <div id="trans"><time id="clock"></time>
   <button class="ic" id="bStart" aria-label="Go to start"><svg class="i"><use href="#start"/></svg></button>
   <button id="play" aria-label="Play"><svg class="i"><use href="#pl"/></svg></button>
@@ -175,12 +189,16 @@ header select{width:auto}
   <button id="bDup" title="Duplicate (Ctrl+D)"><svg class="i"><use href="#dup"/></svg><span>Duplicate</span></button>
   <label>Zoom<input type="range" id="zoom" min="0" max="100" value="45"></label>
  </div>
- <div id="tl"><div id="in"><div id="ruler"><canvas></canvas></div><div id="lanes"></div><div id="head"></div></div></div>
+ <div id="tl"><div id="in"><div id="ruler"><canvas></canvas></div><div id="lanes"></div><div id="head"></div><div id="pt"></div></div></div>
 </section>
 
+<div id="gate" hidden><canvas aria-hidden="true"></canvas><form><h1><svg viewBox="0 0 30 26" aria-hidden="true"><path fill="#ff5f3d" d="M2 10h26v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><path fill="#f6f5f2" d="m1 5 25-5 1 5L2 10z"/><path fill="#26272b" d="m6 4 4-.8 2 4.700-4 .8zM15 2.200l4-.8 2 4.700-4 .8z"/><path fill="#26272b" d="m12 14 8 4-8 4z"/></svg>Clipyard</h1><p>Type the password to come in and edit together.</p>
+ <label>Your name<input id="gname" type="text" maxlength="24" required autocomplete="nickname"></label><label>Password<input id="gpass" type="password" required autocomplete="current-password" autocapitalize="characters"></label>
+ <button class="hot">Open the editor</button><p id="gmsg" role="alert"></p></form></div>
 <div id="dlgbg" hidden><div id="dlg" role="dialog" aria-modal="true" tabindex="-1"></div></div><div id="toast" role="status" hidden></div>
 
 <script src="lib/mp4-muxer.js"></script>
+<script src="lib/trystero.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -260,8 +278,8 @@ const lane=l=>P.clips.filter(c=>c.lane===l).sort((a,b)=>a.start-b.start);
 const mdur=c=>{const m=media.get(c.media);return m&&(c.kind==='video'||c.kind==='audio')?m.dur:Infinity};
 const maxDur=c=>(mdur(c)-c.in)/c.speed;
 const snap=()=>JSON.stringify(P);
-function commit(){const s=snap();if(s!==last){undo.push(last);if(undo.length>100)undo.shift();redo=[];last=s;save()}refresh()}
-function travel(a,b){if(!a.length)return;b.push(last);last=a.pop();P=JSON.parse(last);P.media||=[];last=snap();if(!cur())sel=null;T=Math.min(T,total());save();refresh();inspector()}
+function commit(){const s=snap();if(s!==last){undo.push(last);if(undo.length>100)undo.shift();redo=[];last=s;save();share()}refresh()}
+function travel(a,b){if(!a.length)return;b.push(last);last=a.pop();P=JSON.parse(last);P.media||=[];last=snap();if(!cur())sel=null;T=Math.min(T,total());save();share();refresh();inspector();library();loadShared()}
 function refresh(){$('#bUndo').disabled=!undo.length;$('#bRedo').disabled=!redo.length;if(document.activeElement!==$('#pname'))$('#pname').value=P.name;$('#aspect').value=P.aspect;sizeView();renderTL();draw()}
 
 /* ---------- saving on this device ---------- */
@@ -269,7 +287,7 @@ let dbp;const idb=()=>dbp||=new Promise((r,j)=>{const q=indexedDB.open('clipyard
 const tx=async(s,f)=>{const d=await idb();return new Promise((r,j)=>{const t=d.transaction(s,'readwrite'),q=f(t.objectStore(s));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>j(t.error)})};
 let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(flush,400)}
 function flush(){clearTimeout(saveT);if(!last||!here)return Promise.resolve();const id=here,json=last; // nothing to save until startup has finished
- return tx('kv',s=>{s.put(json,'project');s.put(id,'here');const q=s.get('p:'+id);q.onsuccess=()=>{if(q.result?.json!==json)s.put({id,json,updated:Date.now()},'p:'+id)};return q}).then(()=>status('Saved on this device'),()=>status('Not saved'))}
+ return tx('kv',s=>{s.put(json,'project');s.put(id,'here');if(id===LIVE)s.put([...doc],'live');const q=s.get('p:'+id);q.onsuccess=()=>{if(q.result?.json!==json)s.put({id,json,updated:Date.now()},'p:'+id)};return q}).then(()=>status('Saved on this device'),()=>status('Not saved'))}
 addEventListener('pagehide',flush);
 
 /* ---------- media import ---------- */
@@ -298,7 +316,7 @@ async function importFiles(fs){let ok=0;for(const f of fs){const ext=f.name.spli
   const type=/^(video|image|audio)/.exec(f.type)?.[0]||(/^(mp4|mov|webm|mkv|m4v|ogv)$/.test(ext)?'video':/^(mp3|wav|ogg|oga|opus|m4a|aac|flac|weba)$/.test(ext)?'audio':/^(png|jpe?g|gif|webp|apng|avif|bmp|svg)$/.test(ext)?'image':'');
   if(!type){toast(f.name+' isn’t a video, photo or sound');continue}
   const m={id:uid(),name:f.name,type,blob:f};toast('Adding '+f.name+'…',20000);
-  try{await load(m);media.set(m.id,m);ok++;P.media.push({id:m.id,name:m.name,type:m.type});commit();tx('media',s=>s.put({id:m.id,name:m.name,type:m.type,blob:f})).catch(()=>toast('Added, but there’s no room to save it here for next time'));library()}
+  try{await load(m);media.set(m.id,m);ok++;P.media.push({id:m.id,name:m.name,type:m.type,size:f.size,mime:f.type});commit();announce();tx('media',s=>s.put({id:m.id,name:m.name,type:m.type,blob:f})).catch(()=>toast('Added, but there’s no room to save it here for next time'));library()}
   catch{toast('Your browser can’t open '+f.name+'. Try an MP4, MOV, WebM, GIF, JPG, PNG or MP3.',6000);await sleep(1500)}}
  if(ok)toast(ok>1?ok+' files added. Tap one to use it.':'Added. Tap it to put it on the timeline.')}
 async function genSound(k){const id='gen-'+k;if(media.has(id))return media.get(id);const m={id,name:SOUNDS[k][0],type:'audio',gen:k,blob:wav(SOUNDS[k][2]())};await load(m);media.set(id,m);return m}
@@ -417,13 +435,13 @@ function renderTL(){ruler();const tl=$('#tl');$('#in').style.width=Math.max(tl.c
   if(c.kind!=='text'){const w=clamp(c.dur*pps,1,6000),q=mk(w,52);skin(q,c,w);q.style.width=w+'px';e.append(q)}
   if(c.tr!=='none'&&k[0]==='v'){const x=document.createElement('em');x.style.width=c.td*pps+'px';e.append(x)}
   const s=document.createElement('span');s.textContent=(c.kind==='text'?c.text.replace(/\n/g,' '):c.name)+(c.speed!==1?` ${c.speed}×`:'');e.append(s,document.createElement('u'),document.createElement('u'))}}
- const has=!!cur();for(const b of ['#bDel','#bRip','#bDup'])$(b).disabled=!has;$('#bSplit').disabled=!P.clips.length}
+ const has=!!cur();for(const b of ['#bDel','#bRip','#bDup'])$(b).disabled=!has;$('#bSplit').disabled=!P.clips.length;drawPeers()}
 const pos=(e,c)=>{e.style.left=c.start*pps+'px';e.style.width=Math.max(6,c.dur*pps-1)+'px'};
 const sceneThumb={};function thumb(k,col){const id=k+(k==='color'?col:'');return sceneThumb[id]||=(()=>{const c=mk(160,100);SCENES[k][1](c.getContext('2d'),160,100,2,{col});return c})()}
 function skin(q,c,w){const g=q.getContext('2d'),m=media.get(c.media);if(c.kind==='scene'){for(let x=0;x<w;x+=83)g.drawImage(thumb(c.scene,c.col),x,0,83,52);return}if(!m){g.fillStyle='#7a2a2a';g.fillRect(0,0,w,52);return}
  if(m.strip){const tw=m.strip.width/m.n,d=tw*52/96;for(let x=0;x<w;x+=d){const i=m.n>1?clamp(Math.floor((c.in+x/pps*c.speed)/m.dur*m.n),0,m.n-1):0;g.drawImage(m.strip,i*tw,0,tw,96,x,0,d,52)}}
  if(m.peaks&&(c.kind==='audio')){g.fillStyle='#ffffffb0';for(let x=0;x<w;x+=3){const i=(c.in+x/pps*c.speed)*50|0;let v=0;const z=Math.max(1,3/pps*c.speed*50|0);for(let j=0;j<z;j++)v=Math.max(v,m.peaks[i+j]||0);const h=Math.max(1,v*c.vol/100*42);g.fillRect(x,50-h,2,h)}}}
-function select(id,open=true){sel=id;$$('.clip').forEach(e=>e.classList.toggle('sel',e.dataset.id===id));for(const b of ['#bDel','#bRip','#bDup'])$(b).disabled=!id;if(id&&open)tab('edit');inspector();draw()}
+function select(id,open=true){sel=id;$$('.clip').forEach(e=>e.classList.toggle('sel',e.dataset.id===id));for(const b of ['#bDel','#bRip','#bDup'])$(b).disabled=!id;if(id&&open)tab('edit');inspector();draw();presence({})}
 const snapT=(v,skip)=>{const pts=[0,T,...P.clips.filter(c=>c.id!==skip).flatMap(c=>[c.start,end(c)])];let b=v,d=9/pps;for(const p of pts)if(Math.abs(p-v)<d){d=Math.abs(p-v);b=p}return b};
 $('#lanes').addEventListener('pointerdown',ev=>{const e=ev.target.closest('.clip');if(ev.button)return;if(!e){if(ev.target.closest('.lane>b'))return;if(ev.pointerType==='mouse')scrub(ev);select(null);return}
  const c=clip(e.dataset.id),was=sel===c.id,u=ev.target.tagName==='U'?(ev.target.nextElementSibling?'l':'r'):'';select(c.id);if(ev.pointerType!=='mouse'&&!was)return;ev.preventDefault();
@@ -489,7 +507,7 @@ $('#box i').addEventListener('pointerdown',e=>{e.preventDefault();const c=cur(),
 
 /* ---------- library panels ---------- */
 function tile(name,paintTo,onAdd,over){const d=document.createElement('div');d.className='tile';d.draggable=true;d.innerHTML='<button><canvas width="160" height="100"></canvas><span></span></button>'+(over?'<button class="ov" title="Put on top of your video">On top</button>':'');d.querySelector('span').textContent=name;paintTo(d.querySelector('canvas').getContext('2d'));d.firstChild.onclick=()=>onAdd();if(over)d.lastChild.onclick=()=>onAdd('v2',T);d.ondragstart=e=>{e.dataTransfer.setData('text/plain',name);dragging=(l,at)=>onAdd(l||undefined,at)};d.ondragend=()=>dragging=null;return d}
-function ghost(r){const d=document.createElement('div');d.className='tile ghost';d.innerHTML='<button disabled><canvas width="160" height="100"></canvas><span></span></button>';const g=d.querySelector('canvas').getContext('2d');g.fillStyle='#3a3b41';g.fillRect(0,0,160,100);g.fillStyle='#b9bac1';g.font='500 15px Rubik,sans-serif';g.textAlign='center';g.fillText('Missing',80,56);d.querySelector('span').textContent=r.name;d.title='This file isn’t saved in this browser. Add it again.';return d}
+function ghost(r){const d=document.createElement('div');d.className='tile ghost';d.innerHTML='<button disabled><canvas width="160" height="100"></canvas><span></span></button>';const g=d.querySelector('canvas').getContext('2d');g.fillStyle='#3a3b41';g.fillRect(0,0,160,100);g.fillStyle='#b9bac1';g.font='500 15px Rubik,sans-serif';g.textAlign='center';g.fillText(getting.has(r.id)?`Loading ${getting.get(r.id)}%`:'Missing',80,56);d.querySelector('span').textContent=r.name;d.title=here===LIVE?'This loads when someone who has the file is here':'This file isn’t saved in this browser. Add it again.';return d}
 function library(){const l=(P.media||[]).filter(r=>!String(r.id).startsWith('gen-')),b=$('#mine');b.innerHTML=l.length?'<h2>Files in this project</h2><div class="tiles"></div>':'';for(const r of l){const m=media.get(r.id);if(!m){b.lastChild.append(ghost(r));continue}b.lastChild.append(tile(m.name,g=>{if(m.strip){const w=m.strip.width/m.n,k=Math.max(160/w,100/96);g.drawImage(m.strip,0,0,w,96,(160-w*k)/2,(100-96*k)/2,w*k,96*k)}else{g.fillStyle='#2f9e6b';g.fillRect(0,0,160,100);g.fillStyle='#fff';for(let i=0;i<18;i++){const h=12+50*Math.abs(S(i*1.9));g.fillRect(12+i*7.7,50-h/2,4,h)}}},(ln,at)=>addMedia(m.id,ln,at),m.type!=='audio'))}}
 for(const k in SCENES)$('#scenes').append(tile(SCENES[k][0],g=>g.drawImage(thumb(k,'#3d7fe0'),0,0),(ln,at)=>addScene(k,ln==='v2'||k==='green'&&!ln?'v2':'v1',at??(k==='green'?T:undefined)),true));
 TS.forEach(s=>{const b=document.createElement('button');b.textContent=s.name;b.style.cssText=`font-family:"${s.font}",sans-serif;color:${s.col};${s.bx?`text-decoration:none;background:${s.bc};`:''}${s.ow?`-webkit-text-stroke:4px ${s.oc};paint-order:stroke fill;`:''}${s.font[0]==='P'&&s.font[1]==='r'?'font-size:14px':''}`;b.onclick=()=>addText(s);$('#tstyles').append(b)});
@@ -634,40 +652,143 @@ addEventListener('keydown',e=>{if(dlg.open||/^(TEXTAREA|SELECT)$/.test(e.target.
 addEventListener('keyup',e=>{if(e.key===' '&&e.target.tagName==='BUTTON'&&!dlg.open)e.preventDefault()});
 
 
+/* ---------- password screen ----------
+   Only a hash is kept here. The other half of the derived key names and encrypts the live room,
+   so the room can't be read off this file. It is a door for friends, not strong security. */
+const PASS_CHECK='d0d06193fa411806bc9294ab5ba01fd2f5df0d6fa6b390fea1a47ca3d22e7564';
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+let roomKey='',myName=store.get('clipyard-name')||'';
+async function derive(pw){const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(pw),'PBKDF2',false,['deriveBits']);
+ const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:e.encode('clipyard-room'),iterations:300000},k,512);const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');return{check:h.slice(0,64),key:h.slice(64)}}
+$('#gate').addEventListener('keydown',e=>e.stopPropagation());
+/* resolves true when the password was typed now, false when this browser already knew it */
+function gate(){const k=store.get('clipyard-key');if(k&&k.startsWith(PASS_CHECK)&&myName){roomKey=k.slice(64);$('#gate').remove();return Promise.resolve(false)}
+ const g=$('#gate'),bg=g.querySelector('canvas');bg.width=1280;bg.height=720;SCENES.sunrise[1](bg.getContext('2d'),1280,720,6);g.hidden=false;$('#gname').value=myName;$(myName?'#gpass':'#gname').focus();
+ return new Promise(ok=>{g.querySelector('form').onsubmit=async e=>{e.preventDefault();const msg=$('#gmsg'),b=g.querySelector('button');
+  if(!window.crypto?.subtle){msg.textContent='Open this page with https:// for the password to work.';return}
+  b.disabled=true;msg.textContent='Checking…';const r=await derive($('#gpass').value.trim().toUpperCase());b.disabled=false;
+  if(r.check!==PASS_CHECK){msg.textContent='That’s not the password. Try again.';$('#gpass').select();return}
+  roomKey=r.key;myName=$('#gname').value.trim();store.set('clipyard-name',myName);store.set('clipyard-key',r.check+r.key);g.remove();ok(true)}})}
+
+/* ---------- the shared project ----------
+   doc maps a key to {v,n,by}: v is JSON text (null = deleted), n a counter, by the writer.
+   Keys: name, aspect, wm, c:<clip id>, m:<file id>. The highest n (then by) wins, so everyone ends up the same
+   whatever order changes arrive in. */
+const LIVE='live',me=uid()+uid();let doc=new Map(),lam=0;const pend=new Map();
+const parts=o=>new Map([['name',JSON.stringify(o.name)],['aspect',JSON.stringify(o.aspect)],['wm',JSON.stringify(o.wm||null)],...o.clips.map(c=>['c:'+c.id,JSON.stringify(c)]),...(o.media||[]).map(m=>['m:'+m.id,JSON.stringify(m)])]);
+const newer=(a,b)=>!b||a.n>b.n||(a.n===b.n&&a.by>b.by);
+const refill=(o,x)=>{for(const k in o)delete o[k];return Object.assign(o,x)};
+function patch(o,list){for(const[k,e]of list){const x=e.v===null?null:JSON.parse(e.v);
+  if(k==='wm')o.wm=x&&o.wm?refill(o.wm,x):x||{...WM0};else if(k[1]!==':')o[k]=x;
+  else{const a=k[0]==='c'?o.clips:o.media,i=a.findIndex(y=>y.id===k.slice(2));if(!x){if(i>=0)a.splice(i,1)}else if(i<0)a.push(x);else refill(a[i],x)}}return o}
+const liveJSON=()=>JSON.stringify(patch({name:'',aspect:'16:9',clips:[],wm:null,media:[]},doc));
+const fine=(k,v)=>{try{if(typeof k!=='string'||k.length>60)return false;if(v===null)return k[1]===':';if(typeof v!=='string'||v.length>4e5)return false;const x=JSON.parse(v),own=(o,p)=>Object.hasOwn(o,p);
+  if(k==='name')return typeof x==='string'&&x.length<=60;if(k==='aspect')return['16:9','9:16','1:1','4:5'].includes(x);if(!x||typeof x!=='object')return false;
+  if(k==='wm')return typeof x.text==='string'&&(!x.img||/^data:image\/(png|webp);/.test(x.img))&&Object.keys(WM0).every(p=>WM0[p]==null||typeof x[p]===typeof WM0[p]);
+  if(x.id!==k.slice(2)||typeof x.name!=='string'&&k[0]==='m')return false;
+  if(k[0]==='m')return['video','image','audio'].includes(x.type);if(k[0]!=='c')return false;
+  const b=base({});if(!Object.keys(b).every(p=>typeof x[p]===typeof b[p]&&(typeof x[p]!=='number'||isFinite(x[p]))))return false;
+  if(!own(okLane,x.kind)||!okLane[x.kind].includes(x.lane)||!Array.isArray(x.fx)||!own(TR,x.tr)||!own(LOOKS,x.look)||x.start<0||x.start>86400||!(x.dur>0&&x.dur<=86400)||!(x.speed>0)||!(x.td>0))return false;
+  if(x.kind==='scene')return own(SCENES,x.scene);if(x.kind==='text')return typeof x.text==='string'&&x.text.length<5000&&FONTS.includes(x.font)&&isFinite(x.size)&&own(AN,x.an);
+  return typeof x.media==='string'&&typeof x.name==='string'&&(!x.media.startsWith('gen-')||own(SOUNDS,x.media.slice(4)))}catch{return false}};
+/* send what changed here since the last time */
+function share(){if(here!==LIVE)return;const now=parts(JSON.parse(last)),out=[];let n=lam+1;const put=(k,v)=>{const e={v,n,by:me};doc.set(k,e);out.push([k,e])};
+ for(const[k,v]of now)if(doc.get(k)?.v!==v)put(k,v);for(const[k,e]of doc)if(e.v!==null&&k[1]===':'&&!now.has(k))put(k,null);
+ if(out.length){lam=n;net?.edit.send(out).catch(()=>{})}}
+function receive(list,from){if(!Array.isArray(list))return;const ok=[];for(const it of list){if(!Array.isArray(it)||!it[1])continue;const[k,{v,n,by}]=it;if(!Number.isSafeInteger(n)||n<0||n>1e12||typeof by!=='string'||!fine(k,v))continue;
+  const e={v,n,by};if(!newer(e,doc.get(k))||!newer(e,pend.get(k)))continue;lam=Math.max(lam,n);pend.set(k,e);ok.push([k,e])}
+ if(!ok.length)return;const others=[...peers.keys()].filter(p=>p!==from);if(others.length)net.edit.send(ok,{target:others}).catch(()=>{});applyPending()}
+/* waits while something is being dragged or exported */
+function applyPending(){if(!pend.size||busy||exporting)return;const list=[...pend].filter(([k,e])=>newer(e,doc.get(k)));pend.clear();if(!list.length)return;for(const[k,e]of list)doc.set(k,e);
+ if(here!==LIVE){tx('kv',s=>s.put([...doc],'live')).catch(()=>{});return}
+ const fix=j=>JSON.stringify(patch(JSON.parse(j),list));patch(P,list);last=fix(last);undo=undo.map(fix);redo=redo.map(fix);
+ if(sel&&!cur()){sel=null;inspector()}T=Math.min(T,total());save();refresh();if($('#p-edit').contains(document.activeElement))fill();else inspector();library();loadShared()}
+let busy=0;addEventListener('pointerdown',()=>busy=1,true);for(const n of['pointerup','pointercancel','blur'])addEventListener(n,()=>{busy=0;setTimeout(applyPending,60)},true);
+
+/* ---------- files: fetched piece by piece from whoever has them ---------- */
+const PIECE=1<<20,getting=new Map(),has=new Map();
+const shared=()=>new Set([...doc].filter(([k,e])=>k[0]==='m'&&k[1]===':'&&e.v!==null).map(([k])=>k.slice(2)));
+function announce(target){net?.have.send([...shared()].filter(i=>media.has(i)),target?{target}:undefined).catch(()=>{})}
+async function loadShared(){if(here!==LIVE)return;for(const c of P.clips)if(String(c.media).startsWith('gen-')&&!media.has(c.media))genSound(c.media.slice(4)).then(()=>{renderTL();draw()}).catch(()=>{});
+ for(const r of P.media){if(media.has(r.id)||getting.has(r.id)||![...has.values()].some(s=>s.has(r.id)))continue;getting.set(r.id,0);fetchFile({...r}).catch(e=>console.warn('file',e)).finally(()=>{getting.delete(r.id);library();renderTL();draw()})}}
+async function fetchFile(r){const bits=[];let off=0,shown=0,fails=0;
+ for(;;){const from=[...has].filter(([,s])=>s.has(r.id)).map(([p])=>p);if(!from.length||fails>5)throw Error('nobody has '+r.name);let b;
+  try{b=await net.piece.request({id:r.id,off},{target:from[fails%from.length],timeoutMs:30000})}catch{fails++;await sleep(500);continue}
+  fails=0;bits.push(new Blob([b]));off+=b.byteLength;const pc=Math.min(99,Math.round(off/(r.size||1)*100));getting.set(r.id,pc);if(pc>=shown+5){shown=pc;library()}if(b.byteLength<PIECE)break;if(off>4e9)throw Error('too big')}
+ const m={id:r.id,name:r.name,type:r.type,blob:new Blob(bits,{type:/^(video|image|audio)\/[\w.+-]+$/.test(r.mime)?r.mime:''})};await load(m);media.set(m.id,m);tx('media',s=>s.put({id:m.id,name:m.name,type:m.type,blob:m.blob})).catch(()=>{});announce()}
+
+/* ---------- other people ---------- */
+const COLS=['#ff8a5c','#ffd02e','#5fd38a','#5cc8ff','#c79bff','#ff8fc7','#9be15d','#f5a3a3'];
+const peers=new Map(),marks=new Map();let myCol=COLS[Math.random()*COLS.length|0];let net=null,mine={a:null},pTimer=0;
+function presence(x){Object.assign(mine,x);if(!net||!peers.size||pTimer)return;pTimer=setTimeout(()=>{pTimer=0;net.who.send({...mine,id:me,name:myName,col:myCol,live:here===LIVE,sel}).catch(()=>{})},50)}
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();presence({a:'v',x:+((e.clientX-r.left)/r.width).toFixed(4),y:+((e.clientY-r.top)/r.height).toFixed(4)})});
+$('#in').addEventListener('pointermove',e=>{const r=$('#in').getBoundingClientRect();presence({a:'t',x:+((e.clientX-r.left-78)/pps).toFixed(3),y:Math.round(e.clientY-r.top)})});
+for(const el of[cv,$('#in')])el.addEventListener('pointerleave',()=>presence({a:null}));
+const CURSOR='<svg viewBox="0 0 24 24"><path d="M3 2l7 19 3-8 8-3z"/></svg><b></b>';
+function drawPeers(){const here2=here===LIVE?[...peers].filter(([,p])=>p.live):[];
+ for(const[id,e]of marks)if(!here2.some(([i,p])=>i===id&&p.a)){e.remove();marks.delete(id)}
+ for(const[id,p]of here2){if(!p.a)continue;let e=marks.get(id);if(!e){e=document.createElement('div');e.className='ch';e.innerHTML=CURSOR;marks.set(id,e)}const L=p.a==='v'?$('#pv'):$('#pt');if(e.parentNode!==L)L.append(e);
+  e.style.setProperty('--pc',p.col);e.querySelector('b').textContent=p.name;e.style.transform=p.a==='v'?`translate(${p.x*cv.clientWidth}px,${p.y*cv.clientHeight}px)`:`translate(${78+p.x*pps}px,${p.y}px)`}
+ for(const e of $$('.clip')){const p=here2.find(([,p])=>p.sel===e.dataset.id)?.[1];e.classList.toggle('theirs',!!p);if(p)e.style.setProperty('--pc',p.col)}}
+function people(){$('#where').textContent=here===LIVE?'Or drag files in. Everyone in the shared project gets a copy.':'Or drag files in. They stay on your device.';
+ const n=[...peers.values()].filter(p=>p.live).length+1,up=net&&Object.values(Trystero.getRelaySockets()).some(s=>s?.readyState===1);
+ $('#live').className=here!==LIVE?'':peers.size?'on':'';$('#live span').textContent=here!==LIVE?'Only me':peers.size?`Live: ${n} here`:up?'Live: just you':'Connecting…';
+ const f=$('#faces');f.innerHTML='';if(here===LIVE)for(const p of[...peers.values()].filter(p=>p.live).slice(0,5)){const i=document.createElement('i');i.textContent=[...p.name][0]?.toUpperCase()||'?';i.title=p.name;i.style.background=p.col;f.append(i)}drawPeers()}
+function connect(){try{const room=Trystero.joinRoom({appId:'clipyard-video-editor',password:roomKey,identity:'none'},'shared');
+  net={edit:room.makeAction('edit'),who:room.makeAction('who'),have:room.makeAction('have'),piece:room.makeAction('piece',{kind:'request'})};
+  net.edit.onMessage((d,{peerId})=>receive(d,peerId));
+  net.who.onMessage((d,{peerId})=>{if(!d||typeof d!=='object')return;const num=v=>Number.isFinite(v)?v:0,old=peers.get(peerId);const p={name:String(d.name||'Someone').slice(0,24),col:COLS.includes(d.col)?d.col:COLS[0],live:!!d.live,sel:typeof d.sel==='string'?d.sel:null,a:d.a==='v'||d.a==='t'?d.a:null,x:num(d.x),y:num(d.y)};
+   peers.set(peerId,p);if(p.col===myCol&&me>String(d.id)){const used=[...peers.values()].map(q=>q.col);myCol=COLS.find(c=>!used.includes(c))||myCol;presence({})} // two people, one colour: one of them moves
+   if(!old||old.name!==p.name||old.live!==p.live){people();if(!old?.name)toast(p.name+' joined')}else drawPeers()});
+  net.have.onMessage((d,{peerId})=>{if(Array.isArray(d)){has.set(peerId,new Set(d));loadShared()}});
+  net.piece.onRequest(({id,off})=>{const m=media.get(id);if(!m||!shared().has(id)||!Number.isSafeInteger(off)||off<0)throw Error('no');return m.blob.slice(off,off+PIECE).arrayBuffer()});
+  room.onPeerJoin(({peerId})=>{peers.set(peerId,{name:'',col:COLS[0],live:false,a:null});net.edit.send([...doc],{target:peerId}).catch(()=>{});announce(peerId);presence({})});
+  room.onPeerLeave(({peerId})=>{peers.delete(peerId);has.delete(peerId);people()});
+  room.onError?.(e=>console.warn('live',e.code||e))}catch(e){console.error(e)}
+ people();setInterval(people,3000)}
+$('#live').onclick=()=>{const l=[...peers.values()];dlg.innerHTML=`<h2>${here===LIVE?'You’re editing together':'This project is only yours'}</h2><div id="ppl"></div><label class="f"><span>Your name</span><input type="text" id="myn" maxlength="24"></label>
+ <p>${here===LIVE?'Anyone with the link and the password can change or delete anything here. Changes go straight from browser to browser, so you get each other’s edits while you’re both on this page.':'Nobody else can see this one.'}</p><div class="g"><button id="lockme">Lock this browser</button>${here===LIVE?'':'<button class="hot" id="golive">Open the shared project</button>'}<button data-x>Close</button></div>`;
+ for(const p of[{name:myName+' (you)',col:myCol,live:here===LIVE},...l.filter(p=>p.name)]){const d=document.createElement('div');d.className='prow';d.innerHTML='<i></i><div><b></b><small></small></div>';d.querySelector('i').style.background=p.col;d.querySelector('b').textContent=p.name;d.querySelector('small').textContent=p.live?'In the shared project':'In a private project';$('#ppl').append(d)}
+ $('#myn').value=myName;$('#myn').onchange=e=>{myName=e.target.value.trim()||myName;store.set('clipyard-name',myName);presence({})};
+ $('#lockme').onclick=async()=>{await flush();store.set('clipyard-key',null);location.reload()};if($('#golive'))$('#golive').onclick=()=>{dlg.close();openLive()};dlg.showModal()};
+const openLive=()=>loadProject(LIVE,liveJSON());
+
 /* ---------- projects, saved in this browser ----------
    kv 'project' holds the open timeline, kv 'here' its id, kv 'p:<id>' every project as {id,json,updated} */
 let here=null;
 function status(t){$('#sync').textContent=t}
-const allProjects=async()=>(await tx('kv',s=>s.getAll(IDBKeyRange.bound('p:','p:\uffff')))).sort((a,b)=>b.updated-a.updated);
+const allProjects=async()=>(await tx('kv',s=>s.getAll(IDBKeyRange.bound('p:','p:\uffff')))).filter(p=>p.id!==LIVE).sort((a,b)=>b.updated-a.updated);
 const ago=t=>{const m=(Date.now()-t)/6e4;return m<1?'just now':m<60?Math.floor(m)+' min ago':m<1440?Math.floor(m/60)+' h ago':Math.floor(m/1440)+' days ago'};
 async function loadProject(id,json){await flush();setPlay(false);here=id;P=JSON.parse(json);P.media||=[];P.wm||={...WM0};
  for(const c of P.clips)if(String(c.media).startsWith('gen-'))await genSound(c.media.slice(4)).catch(()=>{});
- undo=[];redo=[];last=snap();sel=null;T=0;await flush();refresh();inspector();library();tab('media');$('#tl').scrollLeft=0}
+ undo=[];redo=[];last=snap();sel=null;T=0;await flush();refresh();inspector();library();people();presence({});loadShared();tab('media');$('#tl').scrollLeft=0}
 const newProject=()=>loadProject(uid()+uid(),JSON.stringify({name:'Untitled video',aspect:P.aspect,clips:[],wm:{...WM0},media:[]}));
 async function deleteProject(id){const all=await allProjects(),gone=all.find(p=>p.id===id),rest=all.filter(p=>p.id!==id);
- if(id===here){if(rest[0])await loadProject(rest[0].id,rest[0].json);else await newProject()}
+ if(id===here){if(rest[0])await loadProject(rest[0].id,rest[0].json);else await openLive()}
  await tx('kv',s=>s.delete('p:'+id));
- const used=new Set([...rest.flatMap(p=>JSON.parse(p.json).media||[]),...P.media].map(m=>m.id));
+ const used=new Set([...rest.flatMap(p=>JSON.parse(p.json).media||[]),...P.media].map(m=>m.id));for(const i of shared())used.add(i);
  for(const m of gone?JSON.parse(gone.json).media||[]:[])if(!used.has(m.id)){await tx('media',s=>s.delete(m.id));const x=media.get(m.id);if(x){URL.revokeObjectURL(x.url);media.delete(m.id)}}
  toast('Project deleted')}
 async function openProjects(){await flush();const list=await allProjects().catch(()=>[]);
- dlg.innerHTML=`<h2>Projects</h2><div class="pick"><button data-new><b>New project</b><small>Your other projects stay saved below.</small></button></div><h3>Your projects</h3>${list.map(p=>`<div class="prow${p.id===here?' on':''}" data-id="${esc(p.id)}"><div><b>${esc(JSON.parse(p.json).name||'Untitled video')}</b><small>${ago(p.updated)}</small></div><button data-open>Open</button><button class="ic" data-del aria-label="Delete project"><svg class="i"><use href="#del"/></svg></button></div>`).join('')||'<p>None yet. Start editing and it saves here.</p>'}<p>Projects are saved in this browser, on this device. Clearing its site data deletes them.</p><div class="g"><button data-x>Close</button></div>`;dlg.showModal()}
+ dlg.innerHTML=`<h2>Projects</h2><div class="pick"><button data-new><b>New project</b><small>Private, only in this browser.</small></button></div><h3>Shared project</h3><div class="prow${here===LIVE?' on':''}" data-id="live"><div><b>${esc(JSON.parse(liveJSON()).name||'Untitled video')}</b><small>Everyone with the password edits this one</small></div><button data-open>Open</button></div><h3>Your private projects</h3>${list.map(p=>`<div class="prow${p.id===here?' on':''}" data-id="${esc(p.id)}"><div><b>${esc(JSON.parse(p.json).name||'Untitled video')}</b><small>${ago(p.updated)}</small></div><button data-open>Open</button><button class="ic" data-del aria-label="Delete project"><svg class="i"><use href="#del"/></svg></button></div>`).join('')||'<p>None yet.</p>'}<p>Projects are saved in this browser, on this device. Clearing its site data deletes them.</p><div class="g"><button data-x>Close</button></div>`;dlg.showModal()}
 dlg.addEventListener('click',e=>{if(e.target.closest('[data-new]')){dlg.close();return newProject()}
  const row=e.target.closest('.prow');if(!row)return;const id=row.dataset.id;
- if(e.target.closest('[data-open]')){dlg.close();if(id!==here)tx('kv',s=>s.get('p:'+id)).then(p=>p&&loadProject(id,p.json))}
+ if(e.target.closest('[data-open]')){dlg.close();if(id===here)return;if(id===LIVE)openLive();else tx('kv',s=>s.get('p:'+id)).then(p=>p&&loadProject(id,p.json))}
  else if(e.target.closest('[data-del]')){const name=row.querySelector('b').textContent;dlg.innerHTML='<h2>Delete this project?</h2><p></p><div class="g"><button data-x>Cancel</button><button class="hot" id="ok">Delete for good</button></div>';dlg.querySelector('p').textContent=`“${name}” and any files only it uses will be removed from this browser. This can’t be undone.`;$('#ok').onclick=()=>{dlg.close();deleteProject(id)}}});
-async function initProjects(){here=await tx('kv',s=>s.get('here')).catch(()=>null);if(typeof here!=='string')here=uid()+uid();await flush()}
 
 /* ---------- start ---------- */
 async function sample(){await genSound('sunny');const sc=(k,s,d,o)=>base({kind:'scene',scene:k,lane:'v1',name:SCENES[k][0],start:s,dur:d,...o});
  P={name:'Sample: weekend away',aspect:'16:9',clips:[sc('sunrise',0,5,{fx:['zoom']}),sc('sea',5,5,{tr:'circle',td:.9}),sc('camp',10,6,{tr:'fade',td:1.2,fo:1}),
   base({kind:'scene',scene:'green',lane:'v2',name:'Green screen',start:6.2,dur:3.2,key:true,scale:.62,x:.83,y:.66}),
   base({kind:'text',lane:'text',...TS[0],text:'Weekend away',start:.6,dur:3.6,ow:0,oc:'#000000',bc:'#000000',bx:false,y:.36}),base({kind:'text',lane:'text',ow:0,oc:'#000000',...TS[2],text:'Out on the water',start:6.2,dur:3.2}),base({kind:'text',lane:'text',bx:false,bc:'#000000',ow:0,oc:'#000000',...TS[5],text:'See you next time',start:11.4,dur:3.8,y:.3}),
-  base({kind:'audio',media:'gen-sunny',lane:'a2',name:'Sunny day',start:0,dur:16,fi:.3,fo:2,vol:80})]};T=2.2}
-(async()=>{tab('media');inspector();sizeView();let s=null;
- try{s=await tx('kv',o=>o.get('project'));for(const m of await tx('media',o=>o.getAll()))try{await load(m);media.set(m.id,m);}catch{}}catch{}
- try{if(s){P=JSON.parse(s);for(const c of P.clips)if(String(c.media).startsWith('gen-'))await genSound(c.media.slice(4))}}catch{s=null}
- if(!s)await sample();if(!P.media)P.media=[...media.values()].filter(m=>!m.gen).map(m=>({id:m.id,name:m.name,type:m.type}));P.wm||={...WM0};last=snap();library();zoom();refresh();await initProjects();
+  base({kind:'audio',media:'gen-sunny',lane:'a2',name:'Sunny day',start:0,dur:16,fi:.3,fo:2,vol:80})]};P.clips.forEach((c,i)=>c.id='sample'+i);P.wm={...WM0};P.media=[];T=2.2} // same ids everywhere, so nobody's sample doubles up
+(async()=>{const fresh=await gate();tab('media');inspector();sizeView();let s=null,id=null;
+ try{for(const m of await tx('media',o=>o.getAll()))try{await load(m);media.set(m.id,m)}catch{}
+  const d=await tx('kv',o=>o.get('live'));if(d){doc=new Map(d);for(const e of doc.values())lam=Math.max(lam,e.n)}
+  id=await tx('kv',o=>o.get('here'));if(!fresh&&typeof id==='string'&&id!==LIVE)s=(await tx('kv',o=>o.get('p:'+id)))?.json}catch{}
+ if(!doc.size){await sample();for(const[k,v]of parts(P))doc.set(k,{v,n:0,by:''})}
+ P=JSON.parse(s||liveJSON());P.media||=[];P.wm||={...WM0};for(const c of P.clips)if(String(c.media).startsWith('gen-'))await genSound(c.media.slice(4)).catch(()=>{});
+ last=snap();here=s?id:LIVE;T=Math.min(T,total());library();zoom();refresh();await flush();connect();
  await Promise.all(FONTS.map(f=>document.fonts.load(`${f==='Rubik'?700:400} 40px "${f}"`).catch(()=>{})));draw();renderTL()})();
 }
 </script>
